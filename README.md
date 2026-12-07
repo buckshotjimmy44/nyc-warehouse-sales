@@ -32,6 +32,26 @@ metrics by borough, neighborhood, warehouse type and building size.
   $908 million through October, in line with the roughly $1 billion of each
   earlier year.
 
+## Interactive map
+
+[![3D map of warehouse sales with a deal card open](docs/charts/map_preview.png)](docs/map/index.html)
+
+[`docs/map/index.html`](docs/map/index.html) is a 3D map of every mapped sale.
+Each column's height shows its $/SF and its colour shows the borough. Click a
+column to see the deal: price, size, warehouse type, any flags, and the four
+nearest comparable sales of a similar size. You can filter by year, borough
+and size, show or hide land-driven sales, and press **Play** to watch the
+market build up from 2023 to 2026. The figures at the top update to match the
+filters.
+
+The card above shows why comps matter. 155 King Street in Red Hook sold for
+$958/SF as part of the January 2026 self-storage portfolio, while warehouses
+within about a mile traded at $245–333/SF.
+
+To open it locally, run `python -m http.server` in `docs/map/` and visit
+`http://localhost:8000`. Opening the file directly won't work, because the
+page loads its data files over HTTP.
+
 ## Charts
 
 ![Median warehouse price per square foot by borough](docs/charts/price_trend.png)
@@ -174,14 +194,27 @@ it kept (see `output/run_log.txt`):
 | 3f. Unit sales | Drops units inside shared complexes |
 | 3g. Portfolios | Merges multi-lot deals; each lot's SF counted once |
 | 3h. Metrics | `price_per_gsf`, `gsf_to_land_ratio`, `land_driven`, `size_band`, `warehouse_type` |
+| 3i. Locations | Latitude and longitude for the map (see below) |
+
+**Step 3i: Locations (`geocode.py`).** DOF's files have no coordinates. NYC
+Open Data publishes the same sales with latitude and longitude per lot
+("NYC Citywide Annualized Calendar Sales Update"). Save that CSV as
+`data/raw/nyc_sales_coordinates.csv`. A lot doesn't move, so a sale of the
+same lot in any year gives its location. 401 sales match their exact lot. For
+89 more, mostly 2026 sales on lots that hadn't sold in the previous ten
+years, the sale is placed at the centre of its block, averaged from the
+block's other lots (typically within about 100 m). 2 sales can't be placed
+and are left off the map. Each sale's `location_precision` says which method
+was used. Borough outlines come from NYC Department of City Planning,
+simplified with `tools/simplify_boroughs.py`.
 
 **Step 4: Summarize (`summarize.py`).** Groups by borough, neighborhood,
 year, type and size. Reports the sale count, the land-driven count, the
 headline median $/SF (excluding land-driven sales), the all-sales median
 and the median deal size.
 
-**Step 5: Output (`main.py`, `charts.py`).** Writes the CSVs and draws the
-charts. Borough colors are the same in every chart, every series is also
+**Step 5: Output (`main.py`, `charts.py`).** Writes the CSVs, draws the
+charts and exports `docs/map/sales.json` for the map. Borough colors are the same in every chart, every series is also
 labeled with text, and the palette was checked for color-blind readers.
 
 ## Tests
@@ -190,8 +223,8 @@ labeled with text, and the palette was checked for color-blind readers.
 python -m pytest
 ```
 
-9 tests use small fake DOF files and data frames to check each rule: title
+10 tests use small fake DOF files and data frames to check each rule: title
 rows above the headers, duplicates, cheap sales, non-warehouse classes,
 zero-SF records, the date windows, mixed date formats, unit sales,
-portfolio merging (including SF counted once per lot) and the land-driven
-exclusion.
+portfolio merging (including SF counted once per lot), the land-driven
+exclusion and the lot-then-block location lookup.

@@ -99,3 +99,15 @@ def test_land_driven_excluded_from_headline_median():
     assert s.sale_count == 3 and s.land_driven_sales == 1
     assert s.median_price_per_gsf == 150          # median of 100 and 200
     assert s.median_price_per_gsf_all == 200      # median of 100, 200, 9000
+
+
+def test_geocode_lot_then_block_fallback():
+    from warehouse_sales import geocode
+    coords = pd.DataFrame({"borough": [3, 3, 3], "block": [10, 10, 20], "lot": [1, 3, 5],
+                           "lat": [40.0, 40.2, 41.0], "lon": [-73.0, -73.2, -74.0]})
+    sales = pd.DataFrame({"borough": [3, 3, 3], "block": [10, 10, 99],
+                          "lot": ["1", "7; 8", "1"]})
+    out = geocode.add_coordinates(sales, coords)
+    assert list(out.location_precision[:2]) == ["lot", "block"]
+    assert out.lat[1] == pytest.approx(40.1)        # center of block 10
+    assert pd.isna(out.lat[2])                      # block 99 unknown

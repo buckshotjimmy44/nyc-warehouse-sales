@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="claude:viewport-fit-sides" content="cover">
+<title>NYC Warehouse Sales Map</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a broker's comp map, shown to colleagues and recruiters
+   IDEA the city at night seen from a tower: every warehouse sale is a lit column
+   PICTURE full-screen 3D map; column height = $/SF, colour = borough, click for the deal
+   COLOUR night #0f1317, land #1c232b, ink #e9edf1; boroughs blue #338ced, orange #e76624, aqua #00a888
+   TYPE Space Grotesk 600 titles and figures + Inter text
+   LAYOUT laptop: map fills screen, left panel (title, figures, filters), right deal card
+          phone: map top 58%, panel scrolls below it; deal card is a bottom sheet */
+:root{color-scheme:dark;--bg:#0f1317;--land:#1c232b;--panel:#151b21;--edge:#2a333d;--ink:#e9edf1;--ink2:#9aa6b2;--bx:#338ced;--bk:#e76624;--qn:#00a888;--focus:#7cc4ff}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow:hidden}
+#map{position:fixed;inset:0}
+#map canvas{outline:none}
+.panel{position:fixed;z-index:2;top:max(16px,env(safe-area-inset-top,0px));left:max(16px,env(safe-area-inset-left,0px));width:340px;max-height:calc(100% - 32px);overflow-y:auto;background:color-mix(in srgb,var(--panel) 92%,transparent);border:1px solid var(--edge);border-radius:14px;padding:20px;backdrop-filter:blur(6px)}
+h1{font:600 30px/1.05 "Space Grotesk",system-ui,sans-serif;letter-spacing:-.02em;margin:0 0 8px}
+.lede{color:var(--ink2);margin:0 0 16px;font-size:14px}
+.figs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:18px}
+.fig b{display:block;font:600 22px/1.1 "Space Grotesk",system-ui,sans-serif;white-space:nowrap}
+.fig span{color:var(--ink2);font-size:13px}
+.group{margin-bottom:14px}
+.group>span{display:block;color:var(--ink2);font-size:13px;margin-bottom:6px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font:500 14px Inter,system-ui,sans-serif;color:var(--ink);background:transparent;border:1px solid var(--edge);border-radius:999px;padding:7px 12px;min-height:36px;cursor:pointer;display:inline-flex;align-items:center;gap:7px}
+.chip:hover{border-color:var(--ink2)}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chip:focus-visible,.close:focus-visible,.comp:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.dot{width:10px;height:10px;border-radius:50%;flex:none}
+.play{border-color:var(--ink2)}
+.legend{border-top:1px solid var(--edge);padding-top:12px;margin-top:16px;color:var(--ink2);font-size:13px}
+.legend p{margin:0 0 4px}
+.legend a{color:var(--ink2)}
+.card{position:fixed;z-index:3;top:max(16px,env(safe-area-inset-top,0px));right:max(16px,env(safe-area-inset-right,0px));width:360px;max-height:calc(100% - 32px);overflow-y:auto;background:var(--panel);border:1px solid var(--edge);border-radius:14px;padding:20px}
+.card h2{font:600 24px/1.1 "Space Grotesk",system-ui,sans-serif;letter-spacing:-.02em;margin:0 36px 4px 0}
+.where{color:var(--ink2);margin:0 0 14px;font-size:14px}
+.big{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.big b{display:block;font:600 26px/1.1 "Space Grotesk",system-ui,sans-serif;white-space:nowrap}
+.big span{color:var(--ink2);font-size:13px}
+dl{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:0 0 12px;font-size:14px}
+dt{color:var(--ink2)}
+dd{margin:0;text-align:right}
+.flags{display:flex;flex-direction:column;gap:6px;margin-bottom:14px}
+.flag{font-size:13px;color:var(--ink);border-left:3px solid var(--ink2);padding:2px 0 2px 10px}
+.close{position:absolute;top:12px;right:12px;width:36px;height:36px;border-radius:50%;border:1px solid var(--edge);background:transparent;color:var(--ink);font-size:20px;line-height:1;cursor:pointer}
+.comps h3{font:600 15px Inter,system-ui,sans-serif;margin:0 0 6px}
+.comp{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;width:100%;text-align:left;background:transparent;border:0;border-top:1px solid var(--edge);color:var(--ink);padding:9px 0;cursor:pointer;font:14px Inter,system-ui,sans-serif}
+.comp:hover .ca{text-decoration:underline}
+.comp small{color:var(--ink2);font-size:13px}
+.comp b{font-weight:600;white-space:nowrap}
+.status{position:fixed;z-index:4;left:50%;top:50%;transform:translate(-50%,-50%);color:var(--ink2);text-align:center;max-width:320px;padding:0 16px}
+.tip{font:13px/1.4 Inter,system-ui,sans-serif}
+@media(max-width:700px){
+  body{overflow:auto}
+  #map{position:fixed;inset:0 0 auto 0;height:58svh}
+  .panel{position:relative;top:auto;left:auto;margin:58svh 0 0;width:100%;max-height:none;border-radius:14px 14px 0 0;padding:18px max(16px,env(safe-area-inset-left,0px)) calc(24px + env(safe-area-inset-bottom,0px));backdrop-filter:none;background:var(--panel)}
+  h1{font-size:26px}
+  .card{top:auto;bottom:0;left:0;right:0;width:100%;max-height:62svh;border-radius:14px 14px 0 0;padding:18px max(16px,env(safe-area-inset-left,0px)) calc(20px + env(safe-area-inset-bottom,0px))}
+}
+@media(prefers-reduced-motion:reduce){.play{display:none}}
+</style>
+</head>
+<body>
+<div id="map" role="img" aria-label="3D map of warehouse sales in the Bronx, Brooklyn and Queens; column height shows price per square foot"></div>
+<div class="status" id="status">Loading 490 warehouse sales…</div>
+
+<aside class="panel" aria-label="Map controls">
+  <h1>NYC Warehouse Sales Map</h1>
+  <p class="lede">Every warehouse sale of $500k or more in the Bronx, Brooklyn and Queens, Jan 2023 – Oct 2026. Taller columns sold for more per square foot. Select one to see the deal.</p>
+  <div class="figs" aria-live="polite">
+    <div class="fig"><b id="fCount">–</b><span>sales shown</span></div>
+    <div class="fig"><b id="fMed">–</b><span>median $/SF</span></div>
+    <div class="fig"><b id="fVol">–</b><span>total volume</span></div>
+  </div>
+  <div class="group"><span>Year</span><div class="chips" id="years"></div></div>
+  <div class="group"><span>Borough</span><div class="chips" id="boros"></div></div>
+  <div class="group"><span>Building size</span><div class="chips" id="sizes"></div></div>
+  <div class="group"><span>Land-driven sales</span><div class="chips">
+    <button class="chip" id="land" aria-pressed="false">Show land-driven sales</button>
+  </div></div>
+  <div class="legend">
+    <p>Column height: price per gross SF, capped at $1,500 so land-driven outliers don't tower over the map.</p>
+    <p>Land-driven: the building is under 25% of the lot's area, so the price mostly pays for land (outdoor storage, yards, development sites). Hidden by default, as in the headline figures.</p>
+    <p>Source: NYC Dept. of Finance sales; locations from NYC Open Data. <a href="https://github.com/buckshotjimmy44/buckshotjimmy44-nyc-warehouse-sales">Method and code</a></p>
+  </div>
+</aside>
+
+<section class="card" id="card" hidden aria-live="polite">
+  <button class="close" id="close" aria-label="Close deal card">×</button>
+  <h2 id="cAddr"></h2>
+  <p class="where" id="cWhere"></p>
+  <div class="big">
+    <div><b id="cPrice"></b><span>sale price</span></div>
+    <div><b id="cPpsf"></b><span>per gross SF</span></div>
+  </div>
+  <dl id="cFacts"></dl>
+  <div class="flags" id="cFlags"></div>
+  <div class="comps"><h3>Nearest comparable sales</h3><div id="cComps"></div></div>
+</section>
+
+<script src="https://unpkg.com/deck.gl@9.0.38/dist.min.js"></script>
+<script>
+{
+const COLORS = {Bronx:[51,140,237], Brooklyn:[231,102,36], Queens:[0,168,136]};
+const BOROS = Object.keys(COLORS);
+const YEARS = ['All', 2023, 2024, 2025, 2026];
+const SIZES = ['All sizes', 'Under 10k SF', '10k-50k SF', '50k+ SF'];
+const CAP = 1500, METERS_PER_DOLLAR = 2.6;
+const LABELS = [
+  {name:'Bronx', pos:[-73.84, 40.885]}, {name:'Brooklyn', pos:[-73.95, 40.62]},
+  {name:'Queens', pos:[-73.79, 40.715]}, {name:'Manhattan', pos:[-73.972, 40.79]},
+];
+const state = {year:'All', boros:new Set(BOROS), size:'All sizes', land:false, selected:null, playing:null};
+let sales = [], boroughs = null, map = null;
+
+const $ = id => document.getElementById(id);
+const money = v => v >= 1e9 ? `$${(v/1e9).toFixed(2)}B` : v >= 1e6 ? `$${(v/1e6).toFixed(v >= 1e8 ? 0 : 1)}M` : `$${Math.round(v/1e3)}k`;
+const dollars = v => `$${Math.round(v).toLocaleString('en-US')}`;
+const fmtDate = d => new Date(d + 'T12:00:00').toLocaleDateString('en-US', {month:'short', day:'numeric', year:'numeric'});
+const median = a => { if (!a.length) return NaN; const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m-1] + s[m]) / 2; };
+const km = (a, b) => { const r = Math.PI/180, x = (b.lon - a.lon) * r * Math.cos((a.lat + b.lat) * r / 2), y = (b.lat - a.lat) * r; return Math.hypot(x, y) * 6371; };
+
+function chip(label, pressed, onClick, color) {
+  const b = document.createElement('button');
+  b.className = 'chip'; b.setAttribute('aria-pressed', pressed);
+  if (color) { const d = document.createElement('span'); d.className = 'dot'; d.style.background = `rgb(${color})`; b.append(d); }
+  b.append(document.createTextNode(label));
+  b.addEventListener('click', onClick);
+  return b;
+}
+
+function buildControls() {
+  const years = $('years');
+  YEARS.forEach(y => years.append(chip(y === 2026 ? '2026 YTD' : String(y), y === state.year, () => { stopPlay(); state.year = y; refresh(); })));
+  years.append(chip('▶ Play 2023–26', false, togglePlay)); years.lastChild.classList.add('play'); years.lastChild.id = 'play';
+  const boros = $('boros');
+  BOROS.forEach(b => boros.append(chip(b, true, () => {
+    state.boros.has(b) && state.boros.size > 1 ? state.boros.delete(b) : state.boros.add(b); refresh();
+  }, COLORS[b])));
+  const sizes = $('sizes');
+  SIZES.forEach(s => sizes.append(chip(s, s === state.size, () => { state.size = s; refresh(); })));
+  $('land').addEventListener('click', () => { state.land = !state.land; refresh(); });
+  $('close').addEventListener('click', () => select(null));
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') select(null); });
+}
+
+function syncChips() {
+  [...$('years').children].forEach((b, i) => { if (b.id !== 'play') b.setAttribute('aria-pressed', YEARS[i] === state.year); });
+  $('play').setAttribute('aria-pressed', !!state.playing);
+  [...$('boros').children].forEach((b, i) => b.setAttribute('aria-pressed', state.boros.has(BOROS[i])));
+  [...$('sizes').children].forEach((b, i) => b.setAttribute('aria-pressed', SIZES[i] === state.size));
+  $('land').setAttribute('aria-pressed', state.land);
+}
+
+function visible() {
+  return sales.filter(s => state.boros.has(s.b)
+    && (state.year === 'All' || s.year === state.year || (state.playing && s.year <= state.year))
+    && (state.size === 'All sizes' || s.sz === state.size)
+    && (state.land || !s.ld));
+}
+
+function layers(data) {
+  const sel = state.selected;
+  return [
+    new deck.GeoJsonLayer({
+      id: 'land', data: boroughs, filled: true, stroked: true,
+      getFillColor: f => [1,5].includes(f.properties.code) ? [22,28,34] : [33,41,50],
+      getLineColor: [58,68,80], lineWidthMinPixels: 1,
+    }),
+    new deck.TextLayer({
+      id: 'labels', data: LABELS, getPosition: d => d.pos, getText: d => d.name,
+      getSize: 15, getColor: d => d.name === 'Manhattan' ? [110,122,134] : [200,208,216],
+      fontFamily: 'Inter, system-ui, sans-serif', fontWeight: 600, billboard: true,
+      getTextAnchor: 'middle', getAlignmentBaseline: 'center',
+      outlineWidth: 4, outlineColor: [15,19,23], fontSettings: {sdf: true},
+      parameters: {depthTest: false},
+    }),
+    new deck.ColumnLayer({
+      id: 'sales', data, diskResolution: 12, radius: 130, extruded: true, pickable: true,
+      autoHighlight: true, highlightColor: [255,255,255,90],
+      getPosition: d => [d.lon, d.lat],
+      getElevation: d => Math.min(d.ppsf || 0, CAP) * METERS_PER_DOLLAR,
+      getFillColor: d => d === sel ? [255,255,255] : d.ld ? [...COLORS[d.b], 120] : COLORS[d.b],
+      updateTriggers: {getFillColor: [sel]},
+      transitions: matchMedia('(prefers-reduced-motion: reduce)').matches ? {} : {getElevation: {duration: 600}},
+    }),
+  ];
+}
+
+function refresh() {
+  const data = visible();
+  syncChips();
+  $('fCount').textContent = data.length.toLocaleString('en-US');
+  const med = median(data.filter(d => d.ppsf > 0).map(d => d.ppsf));
+  $('fMed').textContent = isNaN(med) ? '–' : dollars(med);
+  $('fVol').textContent = money(data.reduce((t, d) => t + d.p, 0));
+  if (state.selected && !data.includes(state.selected)) select(null, false);
+  map.setProps({layers: layers(data)});
+}
+
+function select(d, redraw = true) {
+  state.selected = d;
+  $('card').hidden = !d;
+  if (d) {
+    $('cAddr').textContent = d.a;
+    $('cWhere').textContent = `${d.n}, ${d.b} · ${fmtDate(d.d)}`;
+    $('cPrice').textContent = money(d.p);
+    $('cPpsf').textContent = d.ppsf > 0 ? dollars(d.ppsf) : 'n/a';
+    const facts = [
+      ['Building size', d.sf ? `${d.sf.toLocaleString('en-US')} SF` : 'not recorded'],
+      ['Warehouse type', d.t], ['Size band', d.sz || 'n/a'],
+      ['Year built', d.yb > 1800 ? String(d.yb) : 'not recorded'],
+    ];
+    $('cFacts').replaceChildren(...facts.flatMap(([k, v]) => {
+      const dt = document.createElement('dt'), dd = document.createElement('dd');
+      dt.textContent = k; dd.textContent = v; return [dt, dd];
+    }));
+    const flags = [];
+    if (d.pc > 1) flags.push(`Portfolio deal: ${d.pc} lots sold together, combined into one sale.`);
+    if (d.ld) flags.push('Land-driven: small building on a large lot, so $/SF of building overstates the price.');
+    if (d.ppsf > CAP) flags.push(`Column capped at $${CAP.toLocaleString('en-US')}/SF on the map.`);
+    if (d.loc === 'block') flags.push('Location approximate: placed at the centre of its block.');
+    $('cFlags').replaceChildren(...flags.map(t => { const p = document.createElement('div'); p.className = 'flag'; p.textContent = t; return p; }));
+    // Comps: same size band, not land-driven, nearest first
+    const comps = sales.filter(s => s !== d && s.sz === d.sz && !s.ld && s.ppsf > 0)
+      .map(s => ({s, dist: km(d, s)})).sort((x, y) => x.dist - y.dist).slice(0, 4);
+    $('cComps').replaceChildren(...comps.map(({s, dist}) => {
+      const b = document.createElement('button'); b.className = 'comp';
+      const a = document.createElement('span'); a.className = 'ca'; a.textContent = s.a;
+      const v = document.createElement('b'); v.textContent = `${dollars(s.ppsf)}/SF`;
+      const m = document.createElement('small'); m.textContent = `${s.n} · ${fmtDate(s.d)} · ${(dist * 0.621).toFixed(1)} mi`;
+      const z = document.createElement('small'); z.textContent = money(s.p);
+      b.append(a, v, m, z);
+      b.addEventListener('click', () => { if (!visible().includes(s)) { state.year = 'All'; state.size = 'All sizes'; state.boros.add(s.b); } select(s); refresh(); });
+      return b;
+    }));
+  }
+  if (redraw && map) map.setProps({layers: layers(visible())});
+}
+
+function togglePlay() { state.playing ? stopPlay() : startPlay(); }
+function startPlay() {
+  select(null, false);
+  const steps = [2023, 2024, 2025, 2026]; let i = 0;
+  state.year = steps[0]; state.playing = setInterval(() => {
+    i += 1; if (i >= steps.length) { stopPlay(); state.year = 'All'; refresh(); return; }
+    state.year = steps[i]; refresh();
+  }, 1400);
+  refresh();
+}
+function stopPlay() { if (state.playing) { clearInterval(state.playing); state.playing = null; } }
+
+async function getJSON(url, label) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`${label}: HTTP ${res.status}`);
+  return res.json();
+}
+
+async function start() {
+  try {
+    if (!window.deck) throw new Error('The map library did not load.');
+    [sales, boroughs] = await Promise.all([getJSON('sales.json', 'sales'), getJSON('boroughs.json', 'boroughs')]);
+    sales.forEach(s => { s.year = Number(s.d.slice(0, 4)); });
+    const phone = innerWidth <= 700;
+    map = new deck.Deck({
+      parent: $('map'),
+      initialViewState: phone
+        ? {longitude: -73.905, latitude: 40.725, zoom: 9.7, pitch: 45, bearing: -18, maxPitch: 70}
+        : {longitude: innerWidth > 1100 ? -73.975 : -73.93, latitude: 40.73, zoom: 10.4, pitch: 48, bearing: -18, maxPitch: 70},
+      controller: true,
+      parameters: {clearColor: [15/255, 19/255, 23/255, 1]},
+      getTooltip: ({object}) => object && object.ppsf !== undefined && {
+        text: `${object.a}\n${object.n} · ${dollars(object.ppsf)}/SF · ${money(object.p)}`,
+        className: 'tip',
+        style: {background: '#151b21', color: '#e9edf1', border: '1px solid #2a333d', borderRadius: '8px', padding: '8px 10px'},
+      },
+      onClick: ({object}) => select(object && object.ppsf !== undefined ? object : null),
+      getCursor: ({isHovering, isDragging}) => isDragging ? 'grabbing' : isHovering ? 'pointer' : 'grab',
+    });
+    buildControls();
+    refresh();
+    $('status').hidden = true;
+  } catch (err) {
+    $('status').textContent = `The map couldn't load (${err.message}). Try a current version of Chrome, Safari, Firefox or Edge.`;
+  }
+}
+start();
+}
+</script>
+</body>
+</html>

@@ -19,7 +19,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from . import config, download, load, summarize, transform
+from . import config, download, geocode, load, summarize, transform
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -51,6 +51,13 @@ def main(argv: list[str] | None = None) -> None:
     # STEP 3: clean, dedupe, filter, compute $/SF
     sales = transform.run_all(raw, end=args.end_date, window=args.window)
 
+    # STEP 3i: coordinates for the map (only if the Open Data file is present)
+    coords_file = Path(args.raw_dir) / geocode.COORDS_FILE.name
+    if coords_file.exists():
+        sales = geocode.add_coordinates(sales, geocode.load_lot_coordinates(coords_file))
+    else:
+        print(f"{coords_file} not found: skipping map coordinates")
+
     # STEP 4: summarize
     tables = summarize.all_summaries(sales)
     summary = tables["summary_by_neighborhood_year.csv"]
@@ -63,10 +70,14 @@ def main(argv: list[str] | None = None) -> None:
             "year_built", "parcels_in_sale", "land_sqft", "gross_sqft", "sale_price",
             "price_per_gsf", "gsf_to_land_ratio", "land_driven", "size_band",
             "warehouse_type", "source_file"]
+    cols += [c for c in ("lat", "lon", "location_precision") if c in sales]
     sales[cols].to_csv(out / "warehouse_sales.csv", index=False,
                        date_format="%Y-%m-%d")
     for name, table in tables.items():
         table.to_csv(out / name, index=False)
+
+    if "lat" in sales:
+        geocode.export_map_data(sales, Path("docs/map/sales.json"))
 
     # STEP 6: charts for the README (skipped if matplotlib isn't installed)
     try:
