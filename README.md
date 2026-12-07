@@ -5,6 +5,25 @@ Bronx, Brooklyn and Queens, keeps warehouse sales (building class `E*`) of
 $500,000 or more from the last 3 years, works out price per gross square foot,
 and summarizes median $/SF and sale count by neighborhood and year.
 
+## Current results (in `output/`)
+
+Built from DOF's 2023, 2024 and 2025 annualized files plus the rolling file
+for Nov 2025 – Oct 2026: **498 warehouse sales**, Jan 2023 – Oct 2026.
+
+| Median $/SF | 2023 | 2024 | 2025 | 2026 (Jan–Oct) |
+|---|---|---|---|---|
+| Bronx | $297 | $394 | $304 | $310 |
+| Brooklyn | $492 | $372 | $565 | $602 |
+| Queens | $476 | $500 | $509 | $479 |
+
+| Sales | 2023 | 2024 | 2025 | 2026 (Jan–Oct) |
+|---|---|---|---|---|
+| Bronx | 23 | 21 | 22 | 21 |
+| Brooklyn | 61 | 65 | 48 | 58 |
+| Queens | 43 | 41 | 38 | 57 |
+
+The neighborhood-level numbers are in `output/summary_by_neighborhood_year.csv`.
+
 ## Quick start
 
 ```bash
@@ -71,16 +90,25 @@ It then stacks all the files into one table.
 These steps run in order, and each one logs how many rows it kept:
 
 - **3a. Fix data types.** Turns `"$1,250,000"` into the number 1250000 and
-  text dates into real dates.
+  text dates into real dates. Excel files write dates as `2025-01-01
+  00:00:00` and PDFs as `01/01/2025`, so dates are parsed with
+  `format="mixed"`. Without it, pandas picks one format and silently blanks
+  out every date written the other way.
 - **3b. Remove duplicates.** The rolling file overlaps the latest annual
   file, so some sales appear twice. Two rows count as the same sale when they
   share the parcel (borough + block + lot), the address, the sale date and
   the price. The address matters because co-op apartments in one building
   share a block and lot, and only the apartment number tells them apart.
-- **3c. 3-year window.** Keeps sales from the 3 years ending on the most
-  recent sale in the data. The window is tied to the data rather than to
-  today's date, so a publishing delay doesn't shorten it. Use `--end-date`
-  to pick the end date yourself.
+- **3c. Date window.** The window ends on the most recent sale in the data,
+  not today's date, so a publishing delay doesn't shorten it. There are two
+  ways to set the start (`WINDOW` in `config.py`, or `--window`):
+  - `calendar` (default): whole calendar years. With the newest sale in
+    October 2026 this keeps all of 2023, 2024 and 2025 plus 2026 to date.
+    Every past year is complete, so the yearly summary compares like with like.
+  - `trailing`: exactly 36 months back from the newest sale (Nov 2023 –
+    Oct 2026). The first and last years are only partly covered.
+
+  Use `--end-date` to pick the end date yourself.
 - **3d. Warehouses only.** Keeps rows whose *building class at time of
   sale* starts with `E`: E1 fireproof, E2 contractor's, E7 self-storage,
   E9 miscellaneous.
@@ -115,8 +143,12 @@ Writes the three CSVs and prints the summary.
 
 ## Things to watch when reading the results
 
-- **Partial years.** The first and last years in the window are only partly
-  covered, so their sale counts are lower than a full year's would be.
+- **Partial years.** The latest year (2026 so far) only runs to the newest
+  sale DOF has published, so its count is not a full year's. With
+  `--window trailing`, the first year is partial too.
+- **Late recordings.** DOF freezes each annual file a few months after the
+  year ends. Sales recorded later only show up in the rolling file, so the
+  most recent months can gain a few sales when DOF republishes.
 - **Portfolio sales across blocks.** Step 3f only merges deals within one
   block. A portfolio that spans blocks, or that includes non-warehouse lots
   such as a parking lot, is not fully merged.
@@ -131,7 +163,8 @@ Writes the three CSVs and prints the summary.
 ```
 --refresh        re-download files that are already in data/raw/
 --skip-download  use only the files already in data/raw/ (no internet needed)
---end-date DATE  end the 3-year window on DATE (YYYY-MM-DD)
+--end-date DATE  end the window on DATE (YYYY-MM-DD)
+--window MODE    "calendar" (default) or "trailing" (exactly 36 months)
 --raw-dir/--out-dir  change the input and output folders
 ```
 

@@ -6,7 +6,9 @@ Run the whole pipeline:
 Options:
     --refresh       re-download files even if they are already in data/raw/
     --skip-download use whatever is already in data/raw/ (.xlsx, .xls or .pdf)
-    --end-date      end the 3-year window on this date (default: latest sale)
+    --end-date      end the window on this date (default: latest sale)
+    --window        "calendar" (default: whole years 2023-2025 + 2026 to date)
+                    or "trailing" (exactly 36 months back from the end date)
 """
 from __future__ import annotations
 
@@ -26,6 +28,7 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--refresh", action="store_true")
     ap.add_argument("--skip-download", action="store_true")
     ap.add_argument("--end-date", type=pd.Timestamp)
+    ap.add_argument("--window", choices=["calendar", "trailing"], default=config.WINDOW)
     ap.add_argument("--raw-dir", default=config.RAW_DIR)
     ap.add_argument("--out-dir", default=config.OUTPUT_DIR)
     args = ap.parse_args(argv)
@@ -46,7 +49,7 @@ def main(argv: list[str] | None = None) -> None:
     raw = load.load_all(paths)
 
     # STEP 3: clean, dedupe, filter, compute $/SF
-    sales = transform.run_all(raw, end=args.end_date)
+    sales = transform.run_all(raw, end=args.end_date, window=args.window)
 
     # STEP 4: summarize
     summary = summarize.summarize(sales)

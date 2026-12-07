@@ -48,3 +48,23 @@ def test_portfolio_sales_are_merged():
     assert len(out) == 2                     # block 99 is a separate deal
     assert out.loc[10, "gross_sqft"] == 6000 and out.loc[10, "parcels_in_sale"] == 2
     assert out.loc[10, "lot"] == "1; 2"
+
+
+def test_window_modes():
+    df = pd.DataFrame({"sale_date": pd.to_datetime(
+        ["2022-12-31", "2023-01-01", "2023-10-31", "2023-11-01", "2026-10-22"])})
+    cal = transform.filter_date_window(df, window="calendar")
+    assert cal.sale_date.min() == pd.Timestamp("2023-01-01") and len(cal) == 4
+    trail = transform.filter_date_window(df, window="trailing")
+    assert trail.sale_date.min() == pd.Timestamp("2023-10-31") and len(trail) == 3
+
+
+def test_mixed_date_formats():
+    """Excel and PDF sources write dates differently; both must parse."""
+    df = pd.DataFrame({c: ["1", "1"] for c in [
+        "borough", "block", "lot", "zip_code", "land_sqft", "gross_sqft",
+        "year_built", "sale_price", "neighborhood", "building_class",
+        "building_class_category", "address"]})
+    df["sale_date"] = ["2025-01-01 00:00:00", "07/23/2026"]
+    out = transform.clean_types(df)
+    assert list(out.sale_date) == [pd.Timestamp("2025-01-01"), pd.Timestamp("2026-07-23")]

@@ -29,7 +29,13 @@ def clean_types(df: pd.DataFrame) -> pd.DataFrame:
     for col in ["borough", "block", "lot", "zip_code", "land_sqft",
                 "gross_sqft", "year_built", "sale_price"]:
         df[col] = _to_number(df[col])
-    df["sale_date"] = pd.to_datetime(df["sale_date"], errors="coerce")
+    # format="mixed": Excel files give "2025-01-01 00:00:00" but PDFs give
+    # "01/01/2025". Without it pandas guesses one format from the first row
+    # and silently blanks out every date written the other way.
+    df["sale_date"] = pd.to_datetime(df["sale_date"], format="mixed", errors="coerce")
+    bad = df["sale_date"].isna().sum()
+    if bad:
+        log.warning("%d rows have an unreadable sale date and will be dropped", bad)
     for col in ["neighborhood", "building_class", "building_class_category",
                 "address"]:
         df[col] = df[col].fillna("").astype(str).str.strip()
@@ -55,17 +61,27 @@ def drop_duplicates(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def filter_date_window(df: pd.DataFrame, years: int = config.LOOKBACK_YEARS,
-                       end: pd.Timestamp | None = None) -> pd.DataFrame:
-    """3c. Keep only sales in the last `years` years.
+                       end: pd.Timestamp | None = None,
+                       window: str = config.WINDOW) -> pd.DataFrame:
+    """3c. Keep only sales from the last `years` years.
 
     The window ends at the latest sale date in the data (or `end`), so it
     follows whatever DOF has published rather than today's date.
+      window="calendar": start on Jan 1, `years` years before the end year
+                         (end Oct 2026 -> start Jan 1 2023).
+      window="trailing": start exactly `years` years before the end date.
     """
     end = end or df["sale_date"].max()
-    start = end - pd.DateOffset(years=years)
-    keep = df["sale_date"].gt(start) & df["sale_date"].le(end)
-    log.info("date window %s to %s: kept %d of %d",
-             start.date(), end.date(), keep.sum(), len(df))
+    if window == "calendar":
+        start = pd.Timestamp(year=end.year - years, month=1, day=1)
+        keep = df["sale_date"].ge(start) & df["sale_date"].le(end)
+    elif window == "trailing":
+        start = end - pd.DateOffset(years=years)
+        keep = df["sale_date"].gt(start) & df["sale_date"].le(end)
+    else:
+        raise ValueError(f"window must be 'calendar' or 'trailing', not {window!r}")
+    log.info("date window (%s) %s to %s: kept %d of %d",
+             window, start.date(), end.date(), keep.sum(), len(df))
     return df[keep]
 
 
@@ -132,11 +148,12 @@ def add_price_per_sf(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
-def run_all(df: pd.DataFrame, end: pd.Timestamp | None = None) -> pd.DataFrame:
+def run_all(df: pd.DataFrame, end: pd.Timestamp | None = None,
+            window: str = config.WINDOW) -> pd.DataFrame:
     """Run steps 3a to 3g in order."""
     df = clean_types(df)
     df = drop_duplicates(df)
-    df = filter_date_window(df, end=end)
+    df = filter_date_window(df, end=end, window=window)
     df = filter_warehouses(df)
     df = filter_min_price(df)
     df = combine_portfolio_sales(df)

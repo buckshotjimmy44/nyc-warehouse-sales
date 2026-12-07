@@ -25,6 +25,14 @@ MIN_SALE_PRICE = 500_000
 # How far back to look, counted back from the most recent sale in the data.
 LOOKBACK_YEARS = 3
 
+# How the window is cut:
+#   "calendar": whole calendar years. With the newest sale in Oct 2026 this
+#               keeps all of 2023, 2024 and 2025, plus 2026 to date. Every past
+#               year is complete, so the yearly summary compares like with like.
+#   "trailing": exactly LOOKBACK_YEARS x 12 months back from the newest sale
+#               (e.g. Nov 2023 - Oct 2026); the first and last years are partial.
+WINDOW = "calendar"
+
 # DOF publishes two kinds of files:
 #   * "Rolling sales": the most recent 12 months, one file per borough.
 #   * "Annualized sales": one file per borough per finished calendar year.
