@@ -52,8 +52,8 @@ def main(argv: list[str] | None = None) -> None:
     sales = transform.run_all(raw, end=args.end_date, window=args.window)
 
     # STEP 4: summarize
-    summary = summarize.summarize(sales)
-    wide = summarize.pivot_median(summary)
+    tables = summarize.all_summaries(sales)
+    summary = tables["summary_by_neighborhood_year.csv"]
 
     # STEP 5: write outputs
     out = Path(args.out_dir)
@@ -61,16 +61,28 @@ def main(argv: list[str] | None = None) -> None:
     cols = ["borough_name", "neighborhood", "sale_year", "sale_date", "address",
             "zip_code", "block", "lot", "building_class", "building_class_category",
             "year_built", "parcels_in_sale", "land_sqft", "gross_sqft", "sale_price",
-            "price_per_gsf", "gsf_to_land_ratio", "source_file"]
+            "price_per_gsf", "gsf_to_land_ratio", "land_driven", "size_band",
+            "warehouse_type", "source_file"]
     sales[cols].to_csv(out / "warehouse_sales.csv", index=False,
                        date_format="%Y-%m-%d")
-    summary.to_csv(out / "summary_by_neighborhood_year.csv", index=False)
-    wide.to_csv(out / "summary_wide.csv", index=False)
+    for name, table in tables.items():
+        table.to_csv(out / name, index=False)
+
+    # STEP 6: charts for the README (skipped if matplotlib isn't installed)
+    try:
+        from . import charts
+    except ImportError:
+        print("matplotlib not installed: skipping charts")
+    else:
+        end = sales.sale_date.max()
+        last = "Jan–Dec" if end.month == 12 else f"Jan–{end:%b}"
+        for p in charts.make_all(tables, Path("docs/charts"), last, config.SIZE_LABELS):
+            print(f"chart: {p}")
 
     print(f"\n{len(sales):,} warehouse sales written to {out}/warehouse_sales.csv")
     print(f"Window: {sales.sale_date.min().date()} to {sales.sale_date.max().date()}\n")
     with pd.option_context("display.max_rows", 500, "display.width", 140):
-        print(summary.to_string(index=False))
+        print(tables["summary_by_borough_year.csv"].to_string(index=False))
 
 
 if __name__ == "__main__":

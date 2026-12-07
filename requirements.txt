@@ -3,4 +3,5 @@ requests>=2.28
 openpyxl>=3.1   # reads .xlsx files
 xlrd>=2.0       # reads older .xls files (some DOF years use this format)
 pdfplumber>=0.10 # reads DOF files that were printed to PDF
+matplotlib>=3.7 # charts for the README
 pytest>=7       # only needed to run the tests

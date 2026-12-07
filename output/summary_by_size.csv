@@ -1,0 +1,10 @@
+borough_name,size_band,sale_count,land_driven_sales,median_price_per_gsf,median_price_per_gsf_all,median_sale_price
+Bronx,10k-50k SF,35,0,310.0,310.0,6433000.0
+Bronx,50k+ SF,6,0,209.0,209.0,12971280.0
+Bronx,Under 10k SF,40,3,370.0,385.0,1725000.0
+Brooklyn,10k-50k SF,55,3,367.0,365.0,7425000.0
+Brooklyn,50k+ SF,26,1,333.0,347.0,28000000.0
+Brooklyn,Under 10k SF,150,7,542.0,578.0,2475000.0
+Queens,10k-50k SF,55,1,416.0,419.0,8000000.0
+Queens,50k+ SF,16,0,388.0,388.0,50438950.0
+Queens,Under 10k SF,108,8,526.0,538.0,2400000.0

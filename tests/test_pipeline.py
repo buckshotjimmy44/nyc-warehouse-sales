@@ -30,7 +30,7 @@ def test_price_per_sf(sales):
 def test_summary(sales):
     s = summarize.summarize(sales).set_index(["neighborhood", "sale_year"])
     lic = s.loc[("LONG ISLAND CITY", 2026)]
-    assert lic.sale_count == 3 and lic.sales_with_sf == 2
+    assert lic.sale_count == 3 and lic.land_driven_sales == 0
     assert lic.median_price_per_gsf == 275.0   # median of 300 and 250
     assert s.loc[("MASPETH", 2025)].sale_count == 2
     assert s.loc[("MASPETH", 2025)].median_price_per_gsf == 300.0  # 200 & 400
@@ -68,3 +68,34 @@ def test_mixed_date_formats():
     df["sale_date"] = ["2025-01-01 00:00:00", "07/23/2026"]
     out = transform.clean_types(df)
     assert list(out.sale_date) == [pd.Timestamp("2025-01-01"), pd.Timestamp("2026-07-23")]
+
+
+def test_unit_sales_dropped():
+    df = pd.DataFrame({"address": ["355 FOOD CENTER DRIVE, C24", "1120-1128 CLOSE AVE"]})
+    assert list(transform.filter_unit_sales(df).address) == ["1120-1128 CLOSE AVE"]
+
+
+def test_portfolio_counts_each_lot_sqft_once():
+    df = pd.DataFrame({
+        "borough": [2, 2], "block": [5, 5], "lot": [500, 500],
+        "address": ["X, C24", "X, C25"], "building_class": ["E9", "E9"],
+        "neighborhood": ["H"] * 2, "sale_date": pd.to_datetime(["2023-04-11"] * 2),
+        "sale_price": [1_150_000] * 2, "gross_sqft": [1_598_812] * 2,
+        "land_sqft": [5_799_632] * 2, "source_file": ["f"] * 2,
+    })
+    out = transform.combine_portfolio_sales(df)
+    assert out.gross_sqft.iloc[0] == 1_598_812 and out.parcels_in_sale.iloc[0] == 1
+
+
+def test_land_driven_excluded_from_headline_median():
+    df = pd.DataFrame({
+        "borough": [3, 3, 3], "neighborhood": ["N"] * 3, "address": ["a", "b", "c"],
+        "building_class": ["E1"] * 3, "sale_date": pd.to_datetime(["2025-05-01"] * 3),
+        "sale_price": [1_000_000, 2_000_000, 9_000_000],
+        "gross_sqft": [10_000, 10_000, 1_000],          # third: tiny building...
+        "land_sqft": [10_000, 10_000, 40_000],          # ...on a big lot
+    })
+    s = summarize.summarize(transform.add_price_per_sf(df)).iloc[0]
+    assert s.sale_count == 3 and s.land_driven_sales == 1
+    assert s.median_price_per_gsf == 150          # median of 100 and 200
+    assert s.median_price_per_gsf_all == 200      # median of 100, 200, 9000

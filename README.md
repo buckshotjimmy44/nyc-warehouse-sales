@@ -1,30 +1,111 @@
-# NYC Warehouse Sales: Queens, Brooklyn, Bronx
+# Outer-Borough Warehouse Sales: Bronx, Brooklyn & Queens, 2023 – 2026
 
-This project downloads NYC Department of Finance (DOF) property sales for the
-Bronx, Brooklyn and Queens, keeps warehouse sales (building class `E*`) of
-$500,000 or more from the last 3 years, works out price per gross square foot,
-and summarizes median $/SF and sale count by neighborhood and year.
+An analysis of every warehouse sale (NYC building class E) of $500,000 or
+more in the Bronx, Brooklyn and Queens from January 2023 through October 2026,
+built from NYC Department of Finance (DOF) sales records. The Python pipeline
+loads, cleans and deduplicates the raw files and turns them into pricing
+metrics by borough, neighborhood, warehouse type and building size.
 
-## Current results (in `output/`)
+**492 sales · $4.6 billion in volume · 3 boroughs · 45 months**
 
-Built from DOF's 2023, 2024 and 2025 annualized files plus the rolling file
-for Nov 2025 – Oct 2026: **498 warehouse sales**, Jan 2023 – Oct 2026.
+## Key findings
 
-| Median $/SF | 2023 | 2024 | 2025 | 2026 (Jan–Oct) |
+- **Brooklyn has rebounded.** The median price dipped to $371/SF in 2024,
+  then rose to $549 in 2025 and $588 in 2026 to date. Even leaving out the
+  January 2026 self-storage portfolio (below), Brooklyn is at $510/SF, 37%
+  above its 2024 low.
+- **Queens is the steady market.** Its median has held between $452 and
+  $509/SF every year. Long Island City is the most active submarket in the
+  study: 45 sales at a $509/SF median.
+- **The Bronx is the value market.** At $304 – 409/SF, it trades at roughly
+  a third below Brooklyn and Queens. Mott Haven / Port Morris is its most
+  active submarket.
+- **Smaller buildings sell at a premium per SF.** Under 10,000 SF, Brooklyn
+  warehouses sold at a $542/SF median; above 50,000 SF, at $333/SF. The same
+  pattern holds in every borough. Owner-users compete for small buildings,
+  and large ones need bigger checks and draw fewer buyers.
+- **2026 is the biggest year by volume, driven by one portfolio.** Ten
+  self-storage facilities (about 1.0 million SF across Brooklyn and Queens)
+  all recorded on January 22, 2026, for a combined **$692 million**, about
+  $690/SF blended. That's almost certainly a single portfolio deal, with the
+  price allocated property by property. Leaving it out, 2026 volume is
+  $908 million through October, in line with the roughly $1 billion of each
+  earlier year.
+
+## Charts
+
+![Median warehouse price per square foot by borough](docs/charts/price_trend.png)
+
+![The most active warehouse submarkets](docs/charts/top_submarkets.png)
+
+![Median price per square foot by building size](docs/charts/size_premium.png)
+
+## Results
+
+Median $/SF, excluding land-driven sales (see methodology):
+
+| Borough | 2023 | 2024 | 2025 | 2026 (Jan–Oct) |
 |---|---|---|---|---|
-| Bronx | $297 | $394 | $304 | $310 |
-| Brooklyn | $492 | $372 | $565 | $602 |
-| Queens | $476 | $500 | $509 | $479 |
+| Bronx | $335 | $409 | $304 | $310 |
+| Brooklyn | $484 | $371 | $549 | $588 |
+| Queens | $452 | $488 | $509 | $479 |
 
-| Sales | 2023 | 2024 | 2025 | 2026 (Jan–Oct) |
+Number of sales:
+
+| Borough | 2023 | 2024 | 2025 | 2026 (Jan–Oct) |
 |---|---|---|---|---|
-| Bronx | 23 | 21 | 22 | 21 |
+| Bronx | 20 | 19 | 21 | 21 |
 | Brooklyn | 61 | 65 | 48 | 58 |
 | Queens | 43 | 41 | 38 | 57 |
+| **Total** | **124** | **125** | **107** | **136** |
 
-The neighborhood-level numbers are in `output/summary_by_neighborhood_year.csv`.
+Full tables are in [`output/`](output/):
 
-## Quick start
+| File | What it shows |
+|---|---|
+| `warehouse_sales.csv` | Every sale, with $/SF and all flags |
+| `summary_by_borough_year.csv` | Borough × year |
+| `summary_by_neighborhood_year.csv` | Neighborhood × year |
+| `summary_by_neighborhood.csv` | Neighborhoods over the whole period, most active first |
+| `summary_by_type.csv` | Borough × warehouse type (E1, E2, E7, E9) |
+| `summary_by_size.csv` | Borough × building size band |
+| `summary_wide.csv` | Neighborhood × year, one column per year |
+
+## Methodology: what counts as a comparable sale
+
+Raw DOF records can't be used as-is. These are the judgement calls behind the
+numbers, each one coded, logged and tested:
+
+| Issue in the raw data | How it's handled | Effect |
+|---|---|---|
+| Nominal transfers ($0, $10, related-party deeds) | Sales under $500,000 removed | 294 of 830 warehouse records dropped |
+| The same sale listed in two DOF files | Matched on block, lot, address, date and price | 9,649 duplicate rows removed (all from the Nov–Dec 2025 overlap between the 2025 and rolling files) |
+| **Portfolio deals**: DOF puts the full deal price on every lot | Lots on the same block, same date and same price merged into one sale, with their square footage added up | 65 lots → 31 deals. A $28M three-lot Jamaica deal went from a misleading $5,333/SF to $1,023/SF |
+| **Unit sales in shared complexes**: each unit listed with the whole complex's SF | Sales with a unit number in the address removed | 10 Hunts Point Food Distribution Center units, which had shown $0.18 – $4.59/SF |
+| **Land-driven sales**: a small building on a large lot (industrial outdoor storage, truck yards, development sites) | Flagged when building SF is under 25% of lot SF; kept in the data but left out of the headline medians | 23 sales flagged, e.g. an 845 SF building on a Crown Heights site that sold for $45M ($53,254/SF of building) |
+| Outliers in general | **Median** $/SF reported, not the average | One bad record barely moves a median |
+
+`median_price_per_gsf_all` in each summary keeps the land-driven sales in,
+so you can see how much the flag matters. It moves most medians by under 5%.
+
+## Limitations
+
+- **2026 is a partial year** (January – October). DOF also adds late
+  recordings as it republishes, so recent months may still pick up sales.
+- **Portfolios across blocks** (like the January 2026 self-storage deal) are
+  not merged automatically. Their prices are allocated per property, so each
+  is still a valid per-building data point, but they inflate counts and volume.
+- **Small samples.** Many neighborhood-year cells contain 1 to 3 sales.
+  Read each median next to its `sale_count`.
+- **Gross SF comes from DOF records,** which can be outdated or wrong,
+  especially for older buildings.
+- **Building class at time of sale** decides what counts as a warehouse. A
+  warehouse bought for conversion is included; a building converted to
+  warehouse use after the sale is not.
+
+---
+
+## Running it yourself
 
 ```bash
 python -m venv .venv && source .venv/bin/activate
@@ -32,152 +113,85 @@ pip install -r requirements.txt
 python -m warehouse_sales.main
 ```
 
-Outputs, written to `output/`:
+The script downloads the DOF files into `data/raw/`, runs the pipeline,
+writes the CSVs to `output/` and the charts to `docs/charts/`, and prints a
+borough-by-year summary.
 
-| File | What it is |
+| Option | What it does |
 |---|---|
-| `warehouse_sales.csv` | One row per qualifying sale, including `price_per_gsf` |
-| `summary_by_neighborhood_year.csv` | Borough / neighborhood / year with `sale_count`, `sales_with_sf`, `median_price_per_gsf`, `median_sale_price` |
-| `summary_wide.csv` | The same numbers with one row per neighborhood and one column per year |
+| `--skip-download` | Use only files already in `data/raw/` (`.xlsx`, `.xls` or `.pdf`) |
+| `--refresh` | Download the files again even if they're already saved |
+| `--window calendar` | Whole calendar years: 2023 – 2025 plus 2026 to date (default) |
+| `--window trailing` | Exactly 36 months back from the newest sale |
+| `--end-date YYYY-MM-DD` | End the window on a chosen date |
+| `--raw-dir`, `--out-dir` | Change the input and output folders |
 
-The summary is also printed in the terminal.
+If a DOF link has moved, download the files from the
+[Rolling Sales](https://www.nyc.gov/site/finance/property/property-rolling-sales-data.page)
+and [Annualized Sales](https://www.nyc.gov/site/finance/property/property-annualized-sales-update.page)
+pages, save them in `data/raw/` with names like `rolling_queens.xlsx` and
+`annual_2025_queens.xlsx`, and run with `--skip-download`.
 
-## How it works, step by step
-
-### Step 0: Settings (`warehouse_sales/config.py`)
-All the adjustable values are in this file: the boroughs, the `E` prefix, the
-$500k minimum, the 3-year lookback, and the download URLs. To change a rule,
-edit it here.
-
-### Step 1: Download (`download.py`)
-DOF publishes two kinds of Excel files for each borough:
-
-- **Rolling sales**: the most recent 12 months.
-- **Annualized sales**: one file for each completed calendar year.
-
-One file can't cover 3 years, so the script downloads the rolling file plus
-the last 4 annual files. It fetches one extra year because the 3-year window
-usually starts partway through a year. Files are saved in `data/raw/` and
-reused on later runs; use `--refresh` to download them again. If a year isn't
-published yet, or DOF has moved a file, the script prints a warning and keeps
-going.
-
-### Step 2: Load (`load.py`, `pdf_reader.py`)
-The loader reads `.xlsx`, `.xls` and `.pdf` files. DOF files are sometimes
-passed around as PDFs printed from the spreadsheet. A PDF has no cells, only
-characters at x/y positions, so `pdf_reader.py` rebuilds the table. It finds
-the header row on each page and works out where each column starts and ends
-from the header positions (Excel centers each header in its cell). Then it
-places every character in its column. Column positions differ between
-boroughs' PDFs, so they are worked out for each page. On the Nov 2025 –
-Oct 2026 files, the row counts matched an independent `pdftotext` count
-exactly: 26,507 for Queens, 23,044 for Brooklyn and 6,507 for the Bronx.
-
-For Excel files:
-DOF formats these spreadsheets for people to read: they have title rows above
-the real column headers, and the number of those rows changes between files.
-For each file the loader:
-1. reads the sheet as plain text,
-2. finds the header row by looking for the cell "SALE PRICE",
-3. cleans up the header text (extra spaces, line breaks, mixed case),
-4. keeps the columns we need and gives them short names, such as
-   `gross_sqft` and `sale_price`,
-5. records which file each row came from in `source_file`.
-
-It then stacks all the files into one table.
-
-### Step 3: Clean, filter, calculate (`transform.py`)
-These steps run in order, and each one logs how many rows it kept:
-
-- **3a. Fix data types.** Turns `"$1,250,000"` into the number 1250000 and
-  text dates into real dates. Excel files write dates as `2025-01-01
-  00:00:00` and PDFs as `01/01/2025`, so dates are parsed with
-  `format="mixed"`. Without it, pandas picks one format and silently blanks
-  out every date written the other way.
-- **3b. Remove duplicates.** The rolling file overlaps the latest annual
-  file, so some sales appear twice. Two rows count as the same sale when they
-  share the parcel (borough + block + lot), the address, the sale date and
-  the price. The address matters because co-op apartments in one building
-  share a block and lot, and only the apartment number tells them apart.
-- **3c. Date window.** The window ends on the most recent sale in the data,
-  not today's date, so a publishing delay doesn't shorten it. There are two
-  ways to set the start (`WINDOW` in `config.py`, or `--window`):
-  - `calendar` (default): whole calendar years. With the newest sale in
-    October 2026 this keeps all of 2023, 2024 and 2025 plus 2026 to date.
-    Every past year is complete, so the yearly summary compares like with like.
-  - `trailing`: exactly 36 months back from the newest sale (Nov 2023 –
-    Oct 2026). The first and last years are only partly covered.
-
-  Use `--end-date` to pick the end date yourself.
-- **3d. Warehouses only.** Keeps rows whose *building class at time of
-  sale* starts with `E`: E1 fireproof, E2 contractor's, E7 self-storage,
-  E9 miscellaneous.
-- **3e. $500k minimum.** Drops cheaper sales, which are mostly not true
-  market deals: $0 or $10 transfers between related parties, partial
-  interests, and similar.
-- **3f. Merge portfolio deals.** When several lots sell together, DOF lists
-  the *total* price on every lot. Lots on the **same block** that sell on
-  the same date for the same price become one sale: the price is counted
-  once and the gross SF of the lots is added together. `parcels_in_sale`
-  says how many lots were combined. For example, a $28M Jamaica deal had
-  been showing up as three sales at $5,333–$53,333/SF; merged, it is one
-  sale at $1,023/SF.
-- **3g. Price per gross SF.** `price_per_gsf = sale_price / gross_sqft`.
-  When gross SF is 0 or blank, `price_per_gsf` is left empty instead of
-  dividing by zero. Those sales stay in the CSV and in `sale_count`, but
-  they are left out of the median. Comparing `sales_with_sf` with
-  `sale_count` shows how many sales the median actually uses.
-  It also adds `gsf_to_land_ratio` (building SF ÷ lot SF). A value well
-  below 0.5 means a small building on a big lot, so the buyer is mostly
-  paying for land and $/SF of building looks inflated. Those sales are kept
-  but are worth checking.
-
-### Step 4: Summarize (`summarize.py`)
-Groups the sales by borough, neighborhood and sale year, then calculates the
-count and the **median** $/SF. The median is the middle value, so a few
-strange deals barely move it. An average can be pulled far off by a single
-bad record.
-
-### Step 5: Write outputs (`main.py`)
-Writes the three CSVs and prints the summary.
-
-## Things to watch when reading the results
-
-- **Partial years.** The latest year (2026 so far) only runs to the newest
-  sale DOF has published, so its count is not a full year's. With
-  `--window trailing`, the first year is partial too.
-- **Late recordings.** DOF freezes each annual file a few months after the
-  year ends. Sales recorded later only show up in the rolling file, so the
-  most recent months can gain a few sales when DOF republishes.
-- **Portfolio sales across blocks.** Step 3f only merges deals within one
-  block. A portfolio that spans blocks, or that includes non-warehouse lots
-  such as a parking lot, is not fully merged.
-- **Small samples.** A neighborhood with 1 or 2 sales in a year gives a
-  median that is really just one deal. Always read the median next to
-  `sale_count`.
-- **DOF data is raw.** Gross SF can be wrong or missing, especially on older
-  buildings.
-
-## Command-line options
+## How the pipeline works
 
 ```
---refresh        re-download files that are already in data/raw/
---skip-download  use only the files already in data/raw/ (no internet needed)
---end-date DATE  end the window on DATE (YYYY-MM-DD)
---window MODE    "calendar" (default) or "trailing" (exactly 36 months)
---raw-dir/--out-dir  change the input and output folders
+download ─► load ─► clean & filter ─► summarize ─► CSVs + charts
 ```
 
-If DOF changes a URL, download the files yourself from the
-[DOF Rolling Sales page](https://www.nyc.gov/site/finance/property/property-rolling-sales-data.page)
-and the Annualized Sales page, save them in `data/raw/` with names such as
-`rolling_queens.xlsx` and `annual_2025_queens.xlsx`, and run with `--skip-download`.
+**Step 0: Settings (`config.py`).** Every adjustable rule lives here: the
+boroughs, the `E` class prefix, the $500k minimum, the date window, the
+land-driven threshold and the size bands.
+
+**Step 1: Download (`download.py`).** DOF publishes a *rolling* file (latest
+12 months) and an *annualized* file for each finished year, one per borough.
+The script downloads the rolling file plus the recent annual files, caches
+them in `data/raw/`, and carries on with a warning if a file is missing.
+
+**Step 2: Load (`load.py`, `pdf_reader.py`).**
+- **Excel:** DOF puts title rows above the real headers, and how many varies
+  by year. The loader finds the header row by looking for "SALE PRICE",
+  cleans up the header text, keeps the needed columns, and records which file
+  each row came from.
+- **PDF:** a PDF has no cells, only characters at positions on the page.
+  Excel centers each header in its cell, so a cell's right edge is as far
+  from the header's center as its left edge. Working left to right across
+  each page, the reader rebuilds the column boundaries this way, nudging each
+  one into the nearest empty vertical strip, then places every character in
+  its column. On the 2025 – 2026 rolling files, its row counts matched an
+  independent `pdftotext` count exactly: 26,507 for Queens, 23,044 for
+  Brooklyn and 6,507 for the Bronx.
+
+**Step 3: Clean and filter (`transform.py`).** Each step logs how many rows
+it kept (see `output/run_log.txt`):
+
+| Step | What it does |
+|---|---|
+| 3a. Types | Text to numbers and dates. Excel and PDF write dates differently (`2025-01-01 00:00:00` vs `01/01/2025`), so dates are parsed with `format="mixed"`; otherwise pandas silently blanks one format |
+| 3b. Duplicates | Removes sales listed in two files (block + lot + address + date + price; the address separates co-op units that share a lot) |
+| 3c. Window | Calendar years 2023 – 2026 by default, ending at the newest sale DOF has published |
+| 3d. Warehouses | Building class at time of sale starts with `E` |
+| 3e. Price floor | $500,000 or more |
+| 3f. Unit sales | Drops units inside shared complexes |
+| 3g. Portfolios | Merges multi-lot deals; each lot's SF counted once |
+| 3h. Metrics | `price_per_gsf`, `gsf_to_land_ratio`, `land_driven`, `size_band`, `warehouse_type` |
+
+**Step 4: Summarize (`summarize.py`).** Groups by borough, neighborhood,
+year, type and size. Reports the sale count, the land-driven count, the
+headline median $/SF (excluding land-driven sales), the all-sales median
+and the median deal size.
+
+**Step 5: Output (`main.py`, `charts.py`).** Writes the CSVs and draws the
+charts. Borough colors are the same in every chart, every series is also
+labeled with text, and the palette was checked for color-blind readers.
 
 ## Tests
 
 ```bash
 python -m pytest
 ```
-The tests build small fake DOF spreadsheets that include title rows,
-duplicates, cheap sales, non-warehouse classes and a 0-SF record, then check
-that each step handles them correctly.
+
+9 tests use small fake DOF files and data frames to check each rule: title
+rows above the headers, duplicates, cheap sales, non-warehouse classes,
+zero-SF records, the date windows, mixed date formats, unit sales,
+portfolio merging (including SF counted once per lot) and the land-driven
+exclusion.

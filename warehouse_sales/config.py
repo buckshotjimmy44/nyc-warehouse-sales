@@ -22,6 +22,17 @@ BUILDING_CLASS_PREFIX = "E"
 # deals: transfers between related parties, $0 / $10 deeds, partial interests.
 MIN_SALE_PRICE = 500_000
 
+# A sale is "land-driven" when the building's gross SF is less than this
+# share of the lot (gross SF / land SF < 0.25). That is mostly industrial
+# outdoor storage (IOS), truck/bus yards and development sites. The buyer
+# is paying for land, so "$ per SF of building" overstates the price. These
+# sales stay in the CSV (flagged) but are left out of the headline medians.
+LAND_DRIVEN_RATIO = 0.25
+
+# Building size bands (gross SF) for the size breakdown.
+SIZE_BANDS = [0, 10_000, 50_000, float("inf")]
+SIZE_LABELS = ["Under 10k SF", "10k-50k SF", "50k+ SF"]
+
 # How far back to look, counted back from the most recent sale in the data.
 LOOKBACK_YEARS = 3
 

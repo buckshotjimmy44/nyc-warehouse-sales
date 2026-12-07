@@ -101,25 +101,44 @@ def filter_min_price(df: pd.DataFrame,
     return df[keep]
 
 
+def filter_unit_sales(df: pd.DataFrame) -> pd.DataFrame:
+    """3f. Drop sales of single units inside a shared complex.
+
+    Some warehouse complexes are split into units, the biggest being the
+    Hunts Point Food Distribution Center (355 Food Center Drive). DOF lists
+    each unit sale with the gross SF of the *whole* complex (millions of SF),
+    so its $/SF comes out at well under $5 and means nothing. We spot these by
+    a unit number after a comma in the address ("355 FOOD CENTER DRIVE, C24").
+    """
+    unit = df["address"].str.contains(r",\s*\S", regex=True, na=False)
+    log.info("unit sales in shared complexes: dropped %d of %d", unit.sum(), len(df))
+    return df[~unit]
+
+
 def combine_portfolio_sales(df: pd.DataFrame) -> pd.DataFrame:
-    """3f. Merge multi-lot deals into one sale.
+    """3g. Merge multi-lot deals into one sale.
 
     When several lots are sold together, DOF lists the *total* deal price on
     every lot. If we left that alone, a $28M three-lot deal would count as
     three $28M sales and its $/SF would be worked out on only one lot's
     floor area. Lots on the same block that sell on the same date for the
     same price are treated as one deal: the price is counted once and the
-    square footage is added up across the lots.
+    square footage is added up across the lots. Each lot's SF is counted
+    once, even if it appears on several rows.
     """
     key = ["borough", "block", "sale_date", "sale_price"]
+    df = df.assign(lot=df["lot"].astype("Int64"))
     text = lambda s: "; ".join(dict.fromkeys(s.astype(str)))  # unique, in order
-    agg = {col: "first" for col in df.columns if col not in key}
-    agg.update(lot=text, address=text, building_class=text, source_file="first",
-               gross_sqft=lambda s: s.sum(min_count=1),
-               land_sqft=lambda s: s.sum(min_count=1))
-    out = (df.assign(lot=df["lot"].astype("Int64"))
-             .groupby(key, as_index=False, dropna=False).agg(agg))
-    out["parcels_in_sale"] = df.groupby(key, dropna=False).size().values
+    agg = {col: "first" for col in df.columns
+           if col not in key + ["gross_sqft", "land_sqft"]}
+    agg.update(lot=text, address=text, building_class=text, source_file="first")
+    out = df.groupby(key, as_index=False, dropna=False).agg(agg)
+    out["parcels_in_sale"] = df.groupby(key, dropna=False)["lot"].nunique().values
+    # Square footage: add up each distinct lot once
+    sqft = (df.drop_duplicates(key + ["lot"])
+              .groupby(key, dropna=False)[["gross_sqft", "land_sqft"]]
+              .sum(min_count=1).reset_index())
+    out = out.merge(sqft, on=key, how="left")
     log.info("portfolio sales: %d lots merged into %d multi-lot deals",
              out.loc[out.parcels_in_sale > 1, "parcels_in_sale"].sum(),
              (out.parcels_in_sale > 1).sum())
@@ -127,35 +146,49 @@ def combine_portfolio_sales(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def add_price_per_sf(df: pd.DataFrame) -> pd.DataFrame:
-    """3g. price_per_gsf = sale_price / gross_sqft.
+    """3h. price_per_gsf = sale_price / gross_sqft, plus helper columns.
 
     Some records have gross square feet of 0 or blank. Dividing by those
     would give infinity or nonsense, so $/SF is left empty (NaN) there.
     Those sales stay in the CSV and in the sale count, but they are left
     out of the median.
+
+    Helper columns:
+      gsf_to_land_ratio : building SF / lot SF
+      land_driven       : True when that ratio is below LAND_DRIVEN_RATIO
+      size_band         : building size bucket
+      warehouse_type    : E1 / E2 / E7 / E9 (first class for multi-lot deals)
     """
     df = df.copy()
     gsf = df["gross_sqft"].where(df["gross_sqft"] > 0)
     df["price_per_gsf"] = (df["sale_price"] / gsf).round(2)
-    # Building SF / lot SF. Well below ~0.5 means a small building on a big
-    # lot, so the price is mostly paying for land and $/SF of building runs high.
     df["gsf_to_land_ratio"] = (gsf / df["land_sqft"].where(df["land_sqft"] > 0)).round(2)
+    df["land_driven"] = df["gsf_to_land_ratio"] < config.LAND_DRIVEN_RATIO
+    df["size_band"] = pd.cut(gsf, config.SIZE_BANDS, labels=config.SIZE_LABELS,
+                             right=False).astype("string")
+    df["warehouse_type"] = df["building_class"].str[:2].map(WAREHOUSE_TYPES).fillna("Other")
     df["sale_year"] = df["sale_date"].dt.year
     df["borough_name"] = df["borough"].map(
         {code: name.title() for name, code in config.BOROUGHS.items()})
-    log.info("$/SF calculated for %d of %d sales (others lack gross SF)",
-             df["price_per_gsf"].notna().sum(), len(df))
+    log.info("$/SF calculated for %d of %d sales (others lack gross SF); "
+             "%d flagged land-driven", df["price_per_gsf"].notna().sum(), len(df),
+             df["land_driven"].sum())
     return df
+
+
+WAREHOUSE_TYPES = {"E1": "E1 Fireproof", "E2": "E2 Contractor's",
+                   "E7": "E7 Self-storage", "E9": "E9 Miscellaneous"}
 
 
 def run_all(df: pd.DataFrame, end: pd.Timestamp | None = None,
             window: str = config.WINDOW) -> pd.DataFrame:
-    """Run steps 3a to 3g in order."""
+    """Run steps 3a to 3h in order."""
     df = clean_types(df)
     df = drop_duplicates(df)
     df = filter_date_window(df, end=end, window=window)
     df = filter_warehouses(df)
     df = filter_min_price(df)
+    df = filter_unit_sales(df)
     df = combine_portfolio_sales(df)
     df = add_price_per_sf(df)
     return df.sort_values(["borough", "neighborhood", "sale_date"]).reset_index(drop=True)
